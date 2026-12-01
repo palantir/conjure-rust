@@ -15,9 +15,7 @@
 //! The Conjure `rid` type.
 #![warn(missing_docs, clippy::all)]
 
-use lazy_static::lazy_static;
-use regex::Regex;
-use serde::de::{self, Deserialize, Deserializer, Unexpected};
+use serde::de::{self, Deserialize, Deserializer, Unexpected, Visitor};
 use serde::ser::{Serialize, Serializer};
 use std::borrow::Borrow;
 use std::cmp::Ordering;
@@ -32,23 +30,73 @@ mod test;
 const RID_CLASS: &str = "ri";
 const SEPARATOR: &str = ".";
 
-lazy_static! {
-    static ref PARSE_REGEX: Regex = Regex::new(
-        r"(?x)
-            ^
-            ri
-            \.
-            ([a-z][a-z0-9\-]*) #service
-            \.
-            ((?:[a-z0-9][a-z0-9\-]*)?) #instance
-            \.
-            ([a-z][a-z0-9\-]*) #type
-            \.
-            ([a-zA-Z0-9_\-\.]+) #locator
-            $
-        ",
-    )
-    .unwrap();
+/// Validates `s` against the resource identifier grammar, returning the end offsets of the
+/// service, instance, and type components.
+///
+/// Every character class in the grammar is ASCII, so a byte scan is safe and the returned offsets
+/// always land on character boundaries.
+fn parse_components(s: &str) -> Result<(usize, usize, usize), ParseError> {
+    let b = s.as_bytes();
+
+    if !s.starts_with("ri.") {
+        return Err(ParseError(()));
+    }
+    let mut i = RID_CLASS.len() + SEPARATOR.len();
+
+    // service: [a-z][a-z0-9\-]*
+    if !matches!(b.get(i), Some(c) if c.is_ascii_lowercase()) {
+        return Err(ParseError(()));
+    }
+    i = scan(b, i, is_lower_alphanumeric_or_dash);
+    let service_end = i;
+    i = expect_separator(b, i)?;
+
+    // instance: ([a-z0-9][a-z0-9\-]*)?
+    if matches!(b.get(i), Some(c) if c.is_ascii_lowercase() || c.is_ascii_digit()) {
+        i = scan(b, i, is_lower_alphanumeric_or_dash);
+    }
+    let instance_end = i;
+    i = expect_separator(b, i)?;
+
+    // type: [a-z][a-z0-9\-]*
+    if !matches!(b.get(i), Some(c) if c.is_ascii_lowercase()) {
+        return Err(ParseError(()));
+    }
+    i = scan(b, i, is_lower_alphanumeric_or_dash);
+    let type_end = i;
+    i = expect_separator(b, i)?;
+
+    // locator: [a-zA-Z0-9_\-\.]+
+    let locator_start = i;
+    i = scan(b, i, is_locator_char);
+    if i == locator_start || i != b.len() {
+        return Err(ParseError(()));
+    }
+
+    Ok((service_end, instance_end, type_end))
+}
+
+fn scan(b: &[u8], mut i: usize, matches: fn(u8) -> bool) -> usize {
+    while i < b.len() && matches(b[i]) {
+        i += 1;
+    }
+    i
+}
+
+fn expect_separator(b: &[u8], i: usize) -> Result<usize, ParseError> {
+    if b.get(i) == Some(&b'.') {
+        Ok(i + 1)
+    } else {
+        Err(ParseError(()))
+    }
+}
+
+fn is_lower_alphanumeric_or_dash(c: u8) -> bool {
+    c.is_ascii_lowercase() || c.is_ascii_digit() || c == b'-'
+}
+
+fn is_locator_char(c: u8) -> bool {
+    c.is_ascii_alphanumeric() || c == b'-' || c == b'_' || c == b'.'
 }
 
 /// A common format for wrapping existing unique identifiers to provide additional context.
@@ -61,7 +109,7 @@ lazy_static! {
 /// * Instance: An optionally empty string that represents the specific service cluster, to allow for disambiduation of
 ///   artifacts from different service clusters. Must conform to the regex pattern `([a-z0-9][a-z0-9\-]*)?`.
 /// * Type: A service-specific resource type to namespace a group of locators. Must conform to the regex pattern
-///   `[a-z][a-z0-9\-\._]+`.
+///   `[a-z][a-z0-9\-]*`.
 /// * Locator: A string used to uniquely locate the specific resource. Must conform to the regex pattern
 ///   `[a-zA-Z0-9\-\._]+`.
 #[derive(Clone)]
@@ -142,16 +190,13 @@ impl FromStr for ResourceIdentifier {
     type Err = ParseError;
 
     fn from_str(s: &str) -> Result<ResourceIdentifier, ParseError> {
-        let captures = match PARSE_REGEX.captures(s) {
-            Some(captures) => captures,
-            None => return Err(ParseError(())),
-        };
+        let (service_end, instance_end, type_end) = parse_components(s)?;
 
         Ok(ResourceIdentifier {
             rid: s.to_string(),
-            service_end: captures.get(1).unwrap().end(),
-            instance_end: captures.get(2).unwrap().end(),
-            type_end: captures.get(3).unwrap().end(),
+            service_end,
+            instance_end,
+            type_end,
         })
     }
 }
@@ -170,10 +215,41 @@ impl<'de> Deserialize<'de> for ResourceIdentifier {
     where
         D: Deserializer<'de>,
     {
-        // FIXME avoid double-allocating string
-        let s = String::deserialize(d)?;
-        ResourceIdentifier::new(&s)
-            .map_err(|_| de::Error::invalid_value(Unexpected::Str(&s), &"a resource identifier"))
+        d.deserialize_string(ResourceIdentifierVisitor)
+    }
+}
+
+struct ResourceIdentifierVisitor;
+
+impl Visitor<'_> for ResourceIdentifierVisitor {
+    type Value = ResourceIdentifier;
+
+    fn expecting(&self, fmt: &mut fmt::Formatter) -> fmt::Result {
+        fmt.write_str("a resource identifier")
+    }
+
+    fn visit_str<E>(self, v: &str) -> Result<ResourceIdentifier, E>
+    where
+        E: de::Error,
+    {
+        ResourceIdentifier::new(v).map_err(|_| de::Error::invalid_value(Unexpected::Str(v), &self))
+    }
+
+    fn visit_string<E>(self, v: String) -> Result<ResourceIdentifier, E>
+    where
+        E: de::Error,
+    {
+        // Build in place rather than going through `new` so the deserializer's allocation is
+        // reused instead of copied.
+        match parse_components(&v) {
+            Ok((service_end, instance_end, type_end)) => Ok(ResourceIdentifier {
+                rid: v,
+                service_end,
+                instance_end,
+                type_end,
+            }),
+            Err(_) => Err(de::Error::invalid_value(Unexpected::Str(&v), &self)),
+        }
     }
 }
 
