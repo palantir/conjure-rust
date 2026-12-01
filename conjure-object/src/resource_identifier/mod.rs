@@ -38,10 +38,11 @@ const SEPARATOR: &str = ".";
 fn parse_components(s: &str) -> Result<(usize, usize, usize), ParseError> {
     let b = s.as_bytes();
 
-    if !s.starts_with("ri.") {
-        return Err(ParseError(()));
-    }
-    let mut i = RID_CLASS.len() + SEPARATOR.len();
+    let rest = s
+        .strip_prefix(RID_CLASS)
+        .and_then(|rest| rest.strip_prefix(SEPARATOR))
+        .ok_or(ParseError(()))?;
+    let mut i = s.len() - rest.len();
 
     // service: [a-z][a-z0-9\-]*
     if !matches!(b.get(i), Some(c) if c.is_ascii_lowercase()) {
