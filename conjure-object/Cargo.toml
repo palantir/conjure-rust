@@ -24,7 +24,7 @@ educe = { version = "0.5", default-features = false, features = [
     "PartialOrd",
     "Ord",
 ] }
-conjure-macros = { version = "5.21.0", path = "../conjure-macros" }
+conjure-macros = { version = "5.22.0", path = "../conjure-macros" }
 ordered-float = { version = "5", features = ["serde"] }
 serde = { version = "1.0", features = ["derive"] }
 staged-builder = "0.2"
