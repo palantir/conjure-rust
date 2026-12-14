@@ -11,6 +11,9 @@ types:
       base-type: rid
       external:
         java: com.palantir.test.ExternalRid
+    ExternalAny:
+      external:
+        java: com.palantir.test.ExternalAny
   definitions:
     default-package: com.palantir.conjure
     objects:
@@ -237,6 +240,21 @@ types:
           uuid: uuid
           binary: binary
           double: double
+          listAny: list<any>
+      AnyListAlias:
+        alias: list<any>
+      AnyAliasAlias:
+        alias: AnyAlias
+      NestedAnyFields:
+        fields:
+          nestedListAny: list<list<any>>
+          mapListAny: map<string, list<any>>
+          optionalListAny: optional<list<any>>
+          externalAny: ExternalAny
+          listAlias: AnyListAlias
+          aliasAlias: AnyAliasAlias
+          union: AnyUnion
+          unions: list<AnyUnion>
     errors:
       SimpleError:
         namespace: Test
@@ -247,6 +265,11 @@ types:
           baz: EmptyObject
         unsafe-args:
           unsafeFoo: boolean
+      AnyError:
+        namespace: Test
+        code: INVALID_ARGUMENT
+        safe-args:
+          value: any
 
 services:
   TinyService:
@@ -438,3 +461,20 @@ services:
       listAnyResponse:
         http: GET /listAnyResponse
         returns: list<any>
+      optionalAnyResponse:
+        http: GET /optionalAnyResponse
+        returns: optional<any>
+      mapAnyResponse:
+        http: GET /mapAnyResponse
+        returns: map<string, any>
+      aliasAnyResponse:
+        http: GET /aliasAnyResponse
+        returns: AnyAlias
+      listAnyRequest:
+        http: POST /listAnyRequest
+        args:
+          body: list<any>
+      optionalAnyRequest:
+        http: POST /optionalAnyRequest
+        args:
+          body: optional<any>

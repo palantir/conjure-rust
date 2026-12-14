@@ -43,6 +43,24 @@
           }
         }
       ]
+    },
+    {
+      "errorName": {
+        "name": "AnyError",
+        "package": "com.palantir.conjure"
+      },
+      "namespace": "Test",
+      "code": "INVALID_ARGUMENT",
+      "safeArgs": [
+        {
+          "fieldName": "value",
+          "type": {
+            "type": "primitive",
+            "primitive": "ANY"
+          }
+        }
+      ],
+      "unsafeArgs": []
     }
   ],
   "types": [
@@ -1822,6 +1840,179 @@
               "type": "primitive",
               "primitive": "DOUBLE"
             }
+          },
+          {
+            "fieldName": "listAny",
+            "type": {
+              "type": "list",
+              "list": {
+                "itemType": {
+                  "type": "primitive",
+                  "primitive": "ANY"
+                }
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "type": "alias",
+      "alias": {
+        "typeName": {
+          "name": "AnyListAlias",
+          "package": "com.palantir.conjure"
+        },
+        "alias": {
+          "type": "list",
+          "list": {
+            "itemType": {
+              "type": "primitive",
+              "primitive": "ANY"
+            }
+          }
+        }
+      }
+    },
+    {
+      "type": "alias",
+      "alias": {
+        "typeName": {
+          "name": "AnyAliasAlias",
+          "package": "com.palantir.conjure"
+        },
+        "alias": {
+          "type": "reference",
+          "reference": {
+            "name": "AnyAlias",
+            "package": "com.palantir.conjure"
+          }
+        }
+      }
+    },
+    {
+      "type": "object",
+      "object": {
+        "typeName": {
+          "name": "NestedAnyFields",
+          "package": "com.palantir.conjure"
+        },
+        "fields": [
+          {
+            "fieldName": "nestedListAny",
+            "type": {
+              "type": "list",
+              "list": {
+                "itemType": {
+                  "type": "list",
+                  "list": {
+                    "itemType": {
+                      "type": "primitive",
+                      "primitive": "ANY"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          {
+            "fieldName": "mapListAny",
+            "type": {
+              "type": "map",
+              "map": {
+                "keyType": {
+                  "type": "primitive",
+                  "primitive": "STRING"
+                },
+                "valueType": {
+                  "type": "list",
+                  "list": {
+                    "itemType": {
+                      "type": "primitive",
+                      "primitive": "ANY"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          {
+            "fieldName": "optionalListAny",
+            "type": {
+              "type": "optional",
+              "optional": {
+                "itemType": {
+                  "type": "list",
+                  "list": {
+                    "itemType": {
+                      "type": "primitive",
+                      "primitive": "ANY"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          {
+            "fieldName": "externalAny",
+            "type": {
+              "type": "external",
+              "external": {
+                "externalReference": {
+                  "name": "ExternalAny",
+                  "package": "com.palantir.test"
+                },
+                "fallback": {
+                  "type": "primitive",
+                  "primitive": "ANY"
+                }
+              }
+            }
+          },
+          {
+            "fieldName": "listAlias",
+            "type": {
+              "type": "reference",
+              "reference": {
+                "name": "AnyListAlias",
+                "package": "com.palantir.conjure"
+              }
+            }
+          },
+          {
+            "fieldName": "aliasAlias",
+            "type": {
+              "type": "reference",
+              "reference": {
+                "name": "AnyAliasAlias",
+                "package": "com.palantir.conjure"
+              }
+            }
+          },
+          {
+            "fieldName": "union",
+            "type": {
+              "type": "reference",
+              "reference": {
+                "name": "AnyUnion",
+                "package": "com.palantir.conjure"
+              }
+            }
+          },
+          {
+            "fieldName": "unions",
+            "type": {
+              "type": "list",
+              "list": {
+                "itemType": {
+                  "type": "reference",
+                  "reference": {
+                    "name": "AnyUnion",
+                    "package": "com.palantir.conjure"
+                  }
+                }
+              }
+            }
           }
         ]
       }
@@ -2705,6 +2896,113 @@
               }
             }
           },
+          "markers": [],
+          "tags": []
+        },
+        {
+          "endpointName": "optionalAnyResponse",
+          "httpMethod": "GET",
+          "httpPath": "/test/optionalAnyResponse",
+          "args": [],
+          "returns": {
+            "type": "optional",
+            "optional": {
+              "itemType": {
+                "type": "primitive",
+                "primitive": "ANY"
+              }
+            }
+          },
+          "markers": [],
+          "tags": []
+        },
+        {
+          "endpointName": "mapAnyResponse",
+          "httpMethod": "GET",
+          "httpPath": "/test/mapAnyResponse",
+          "args": [],
+          "returns": {
+            "type": "map",
+            "map": {
+              "keyType": {
+                "type": "primitive",
+                "primitive": "STRING"
+              },
+              "valueType": {
+                "type": "primitive",
+                "primitive": "ANY"
+              }
+            }
+          },
+          "markers": [],
+          "tags": []
+        },
+        {
+          "endpointName": "aliasAnyResponse",
+          "httpMethod": "GET",
+          "httpPath": "/test/aliasAnyResponse",
+          "args": [],
+          "returns": {
+            "type": "reference",
+            "reference": {
+              "name": "AnyAlias",
+              "package": "com.palantir.conjure"
+            }
+          },
+          "markers": [],
+          "tags": []
+        },
+        {
+          "endpointName": "listAnyRequest",
+          "httpMethod": "POST",
+          "httpPath": "/test/listAnyRequest",
+          "args": [
+            {
+              "argName": "body",
+              "type": {
+                "type": "list",
+                "list": {
+                  "itemType": {
+                    "type": "primitive",
+                    "primitive": "ANY"
+                  }
+                }
+              },
+              "paramType": {
+                "type": "body",
+                "body": {}
+              },
+              "markers": [],
+              "tags": []
+            }
+          ],
+          "markers": [],
+          "tags": []
+        },
+        {
+          "endpointName": "optionalAnyRequest",
+          "httpMethod": "POST",
+          "httpPath": "/test/optionalAnyRequest",
+          "args": [
+            {
+              "argName": "body",
+              "type": {
+                "type": "optional",
+                "optional": {
+                  "itemType": {
+                    "type": "primitive",
+                    "primitive": "ANY"
+                  }
+                }
+              },
+              "paramType": {
+                "type": "body",
+                "body": {}
+              },
+              "markers": [],
+              "tags": []
+            }
+          ],
           "markers": [],
           "tags": []
         }

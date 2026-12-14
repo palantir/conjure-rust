@@ -198,6 +198,16 @@ test_service_handler! {
     fn any_response(&self) -> Result<Any, Error>;
 
     fn list_any_response(&self) -> Result<Vec<Any>, Error>;
+
+    fn optional_any_response(&self) -> Result<Option<Any>, Error>;
+
+    fn map_any_response(&self) -> Result<BTreeMap<String, Any>, Error>;
+
+    fn alias_any_response(&self) -> Result<AnyAlias, Error>;
+
+    fn list_any_request(&self, body: Vec<Any>) -> Result<(), Error>;
+
+    fn optional_any_request(&self, body: Option<Any>) -> Result<(), Error>;
 }
 
 impl TestServiceHandler {
@@ -892,6 +902,84 @@ fn list_any_response() {
         .call()
         .header("Accept", "application/x-jackson-smile")
         .send("listAnyResponse");
+}
+
+fn smile_body<T>(value: &T) -> TestBody
+where
+    T: Serialize + ?Sized,
+{
+    TestBody::Smile(conjure_serde::smile::to_vec(value).unwrap())
+}
+
+#[test]
+fn optional_any_response() {
+    TestServiceHandler::new()
+        .optional_any_response(|| Ok(Some(binary_any())))
+        .call()
+        .header("Accept", "application/x-jackson-smile")
+        .response(smile_body("Zm9vYmFy"))
+        .send("optionalAnyResponse");
+
+    TestServiceHandler::new()
+        .optional_any_response(|| Ok(None))
+        .call()
+        .header("Accept", "application/x-jackson-smile")
+        .send("optionalAnyResponse");
+}
+
+#[test]
+fn map_any_response() {
+    TestServiceHandler::new()
+        .map_any_response(|| {
+            Ok(BTreeMap::from([(
+                "nan".to_string(),
+                Any::new(f64::NAN).unwrap(),
+            )]))
+        })
+        .call()
+        .header("Accept", "application/x-jackson-smile")
+        .response(smile_body(&BTreeMap::from([("nan", "NaN")])))
+        .send("mapAnyResponse");
+
+    TestServiceHandler::new()
+        .map_any_response(|| Ok(BTreeMap::new()))
+        .call()
+        .header("Accept", "application/x-jackson-smile")
+        .send("mapAnyResponse");
+}
+
+#[test]
+fn alias_any_response() {
+    TestServiceHandler::new()
+        .alias_any_response(|| Ok(AnyAlias(binary_any())))
+        .call()
+        .header("Accept", "application/x-jackson-smile")
+        .response(smile_body("Zm9vYmFy"))
+        .send("aliasAnyResponse");
+}
+
+#[test]
+fn list_any_request() {
+    TestServiceHandler::new()
+        .list_any_request(|body| {
+            assert_eq!(body, vec![Any::new("Zm9vYmFy").unwrap()]);
+            Ok(())
+        })
+        .call()
+        .header("Content-Type", "application/x-jackson-smile")
+        .body(&conjure_serde::smile::to_vec(&["Zm9vYmFy"]).unwrap())
+        .send("listAnyRequest");
+}
+
+#[test]
+fn optional_any_request() {
+    TestServiceHandler::new()
+        .optional_any_request(|body| {
+            assert_eq!(body, None);
+            Ok(())
+        })
+        .call()
+        .send("optionalAnyRequest");
 }
 
 #[test]
