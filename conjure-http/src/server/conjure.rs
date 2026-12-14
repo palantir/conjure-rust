@@ -18,6 +18,7 @@ use std::{error, iter::FromIterator, marker::PhantomData};
 
 use bytes::Bytes;
 use conjure_error::{Error, InvalidArgument};
+use conjure_object::private::{AnyAsJson, AnyJsonValue};
 use conjure_object::FromPlain;
 use futures_core::Stream;
 use http::{header::CONTENT_TYPE, HeaderMap, HeaderValue, Response};
@@ -211,6 +212,140 @@ where
             )
         } else {
             <StdResponseSerializer as LocalAsyncSerializeResponse<_, _>>::serialize(
+                runtime,
+                request_headers,
+                value,
+            )
+        }
+    }
+}
+
+/// A response serializer for `any` types, or optionals or collections of them, which binary formats such as Smile
+/// encode as their JSON value.
+pub enum AnyResponseSerializer {}
+
+impl<T, W> SerializeResponse<T, W> for AnyResponseSerializer
+where
+    T: AnyJsonValue,
+{
+    fn serialize(
+        runtime: &ConjureRuntime,
+        request_headers: &HeaderMap,
+        value: T,
+    ) -> Result<Response<ResponseBody<W>>, Error> {
+        <StdResponseSerializer as SerializeResponse<_, _>>::serialize(
+            runtime,
+            request_headers,
+            AnyAsJson(&value),
+        )
+    }
+}
+
+impl<T, W> AsyncSerializeResponse<T, W> for AnyResponseSerializer
+where
+    T: AnyJsonValue,
+{
+    fn serialize(
+        runtime: &ConjureRuntime,
+        request_headers: &HeaderMap,
+        value: T,
+    ) -> Result<Response<AsyncResponseBody<W>>, Error> {
+        <StdResponseSerializer as AsyncSerializeResponse<_, _>>::serialize(
+            runtime,
+            request_headers,
+            AnyAsJson(&value),
+        )
+    }
+}
+
+impl<T, W> LocalAsyncSerializeResponse<T, W> for AnyResponseSerializer
+where
+    T: AnyJsonValue,
+{
+    fn serialize(
+        runtime: &ConjureRuntime,
+        request_headers: &HeaderMap,
+        value: T,
+    ) -> Result<Response<LocalAsyncResponseBody<W>>, Error> {
+        <StdResponseSerializer as LocalAsyncSerializeResponse<_, _>>::serialize(
+            runtime,
+            request_headers,
+            AnyAsJson(&value),
+        )
+    }
+}
+
+/// A response serializer for optionals and collections of `any`, which combines [`CollectionResponseSerializer`] and
+/// [`AnyResponseSerializer`].
+pub enum AnyCollectionResponseSerializer {}
+
+impl<T, W> SerializeResponse<T, W> for AnyCollectionResponseSerializer
+where
+    T: AnyJsonValue + PartialEq + Default,
+{
+    fn serialize(
+        runtime: &ConjureRuntime,
+        request_headers: &HeaderMap,
+        value: T,
+    ) -> Result<Response<ResponseBody<W>>, Error> {
+        if value == T::default() {
+            <EmptyResponseSerializer as SerializeResponse<_, _>>::serialize(
+                runtime,
+                request_headers,
+                (),
+            )
+        } else {
+            <AnyResponseSerializer as SerializeResponse<_, _>>::serialize(
+                runtime,
+                request_headers,
+                value,
+            )
+        }
+    }
+}
+
+impl<T, W> AsyncSerializeResponse<T, W> for AnyCollectionResponseSerializer
+where
+    T: AnyJsonValue + PartialEq + Default,
+{
+    fn serialize(
+        runtime: &ConjureRuntime,
+        request_headers: &HeaderMap,
+        value: T,
+    ) -> Result<Response<AsyncResponseBody<W>>, Error> {
+        if value == T::default() {
+            <EmptyResponseSerializer as AsyncSerializeResponse<_, _>>::serialize(
+                runtime,
+                request_headers,
+                (),
+            )
+        } else {
+            <AnyResponseSerializer as AsyncSerializeResponse<_, _>>::serialize(
+                runtime,
+                request_headers,
+                value,
+            )
+        }
+    }
+}
+
+impl<T, W> LocalAsyncSerializeResponse<T, W> for AnyCollectionResponseSerializer
+where
+    T: AnyJsonValue + PartialEq + Default,
+{
+    fn serialize(
+        runtime: &ConjureRuntime,
+        request_headers: &HeaderMap,
+        value: T,
+    ) -> Result<Response<LocalAsyncResponseBody<W>>, Error> {
+        if value == T::default() {
+            <EmptyResponseSerializer as LocalAsyncSerializeResponse<_, _>>::serialize(
+                runtime,
+                request_headers,
+                (),
+            )
+        } else {
+            <AnyResponseSerializer as LocalAsyncSerializeResponse<_, _>>::serialize(
                 runtime,
                 request_headers,
                 value,

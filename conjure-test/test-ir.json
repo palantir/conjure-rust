@@ -1655,6 +1655,176 @@
           }
         ]
       }
+    },
+    {
+      "type": "alias",
+      "alias": {
+        "typeName": {
+          "name": "AnyAlias",
+          "package": "com.palantir.conjure"
+        },
+        "alias": {
+          "type": "primitive",
+          "primitive": "ANY"
+        }
+      }
+    },
+    {
+      "type": "object",
+      "object": {
+        "typeName": {
+          "name": "AnyFields",
+          "package": "com.palantir.conjure"
+        },
+        "fields": [
+          {
+            "fieldName": "any",
+            "type": {
+              "type": "primitive",
+              "primitive": "ANY"
+            }
+          },
+          {
+            "fieldName": "optionalAny",
+            "type": {
+              "type": "optional",
+              "optional": {
+                "itemType": {
+                  "type": "primitive",
+                  "primitive": "ANY"
+                }
+              }
+            }
+          },
+          {
+            "fieldName": "listAny",
+            "type": {
+              "type": "list",
+              "list": {
+                "itemType": {
+                  "type": "primitive",
+                  "primitive": "ANY"
+                }
+              }
+            }
+          },
+          {
+            "fieldName": "setAny",
+            "type": {
+              "type": "set",
+              "set": {
+                "itemType": {
+                  "type": "primitive",
+                  "primitive": "ANY"
+                }
+              }
+            }
+          },
+          {
+            "fieldName": "mapAny",
+            "type": {
+              "type": "map",
+              "map": {
+                "keyType": {
+                  "type": "primitive",
+                  "primitive": "STRING"
+                },
+                "valueType": {
+                  "type": "primitive",
+                  "primitive": "ANY"
+                }
+              }
+            }
+          },
+          {
+            "fieldName": "uuidKeyMapAny",
+            "type": {
+              "type": "map",
+              "map": {
+                "keyType": {
+                  "type": "primitive",
+                  "primitive": "UUID"
+                },
+                "valueType": {
+                  "type": "primitive",
+                  "primitive": "ANY"
+                }
+              }
+            }
+          },
+          {
+            "fieldName": "aliasAny",
+            "type": {
+              "type": "reference",
+              "reference": {
+                "name": "AnyAlias",
+                "package": "com.palantir.conjure"
+              }
+            }
+          },
+          {
+            "fieldName": "binary",
+            "type": {
+              "type": "primitive",
+              "primitive": "BINARY"
+            }
+          },
+          {
+            "fieldName": "uuid",
+            "type": {
+              "type": "primitive",
+              "primitive": "UUID"
+            }
+          },
+          {
+            "fieldName": "double",
+            "type": {
+              "type": "primitive",
+              "primitive": "DOUBLE"
+            }
+          }
+        ],
+        "docs": "Values declared as any, next to typed values"
+      }
+    },
+    {
+      "type": "union",
+      "union": {
+        "typeName": {
+          "name": "AnyUnion",
+          "package": "com.palantir.conjure"
+        },
+        "union": [
+          {
+            "fieldName": "any",
+            "type": {
+              "type": "primitive",
+              "primitive": "ANY"
+            }
+          },
+          {
+            "fieldName": "uuid",
+            "type": {
+              "type": "primitive",
+              "primitive": "UUID"
+            }
+          },
+          {
+            "fieldName": "binary",
+            "type": {
+              "type": "primitive",
+              "primitive": "BINARY"
+            }
+          },
+          {
+            "fieldName": "double",
+            "type": {
+              "type": "primitive",
+              "primitive": "DOUBLE"
+            }
+          }
+        ]
+      }
     }
   ],
   "services": [
@@ -2484,6 +2654,57 @@
           "returns": null,
           "docs": "Tests external types as header and query params.",
           "deprecated": null,
+          "markers": [],
+          "tags": []
+        },
+        {
+          "endpointName": "anyRequest",
+          "httpMethod": "POST",
+          "httpPath": "/test/anyRequest",
+          "args": [
+            {
+              "argName": "body",
+              "type": {
+                "type": "primitive",
+                "primitive": "ANY"
+              },
+              "paramType": {
+                "type": "body",
+                "body": {}
+              },
+              "markers": [],
+              "tags": []
+            }
+          ],
+          "markers": [],
+          "tags": []
+        },
+        {
+          "endpointName": "anyResponse",
+          "httpMethod": "GET",
+          "httpPath": "/test/anyResponse",
+          "args": [],
+          "returns": {
+            "type": "primitive",
+            "primitive": "ANY"
+          },
+          "markers": [],
+          "tags": []
+        },
+        {
+          "endpointName": "listAnyResponse",
+          "httpMethod": "GET",
+          "httpPath": "/test/listAnyResponse",
+          "args": [],
+          "returns": {
+            "type": "list",
+            "list": {
+              "itemType": {
+                "type": "primitive",
+                "primitive": "ANY"
+              }
+            }
+          },
           "markers": [],
           "tags": []
         }

@@ -29,31 +29,6 @@ impl Serialize for Any {
     where
         S: Serializer,
     {
-        // Binary formats such as Smile encode an any as their equivalent of its JSON value. JSON writes binary data and
-        // non-finite numbers as strings, and its readers parse decimal numbers as doubles.
-        if !serializer.is_human_readable() {
-            match &self.0 {
-                Inner::F32(v) => {
-                    return match non_finite_name(f64::from(v.0)) {
-                        Some(name) => serializer.serialize_str(name),
-                        // JSON writes the shortest text for the float, which readers parse as a double.
-                        None => serializer
-                            .serialize_f64(v.0.to_string().parse().unwrap_or(f64::from(v.0))),
-                    };
-                }
-                Inner::F64(v) => {
-                    return match non_finite_name(v.0) {
-                        Some(name) => serializer.serialize_str(name),
-                        None => serializer.serialize_f64(v.0),
-                    };
-                }
-                Inner::Bytes(v) => {
-                    return serializer.collect_str(&Base64Display::new(v, &STANDARD));
-                }
-                _ => {}
-            }
-        }
-
         match &self.0 {
             Inner::Null => serializer.serialize_unit(),
             Inner::Bool(v) => serializer.serialize_bool(*v),
@@ -74,6 +49,42 @@ impl Serialize for Any {
             Inner::Bytes(v) => serializer.serialize_bytes(v),
             Inner::Seq(v) => v.serialize(serializer),
             Inner::Map(v) => v.serialize(serializer),
+        }
+    }
+}
+
+/// Serializes an `Any` as its JSON value, as the Conjure spec requires for `any` values in binary formats such as
+/// Smile. JSON writes binary data and non-finite numbers as strings, and its readers parse decimal numbers as doubles.
+pub(crate) struct JsonValue<'a>(pub(crate) &'a Any);
+
+impl Serialize for JsonValue<'_> {
+    fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
+    where
+        S: Serializer,
+    {
+        if serializer.is_human_readable() {
+            return self.0.serialize(serializer);
+        }
+
+        match &self.0 .0 {
+            Inner::F32(v) => match non_finite_name(f64::from(v.0)) {
+                Some(name) => serializer.serialize_str(name),
+                // The same text Conjure JSON writes for the float, parsed as a double as JSON readers do.
+                None => serializer.serialize_f64(
+                    zmij::Buffer::new()
+                        .format_finite(v.0)
+                        .parse()
+                        .unwrap_or(f64::from(v.0)),
+                ),
+            },
+            Inner::F64(v) => match non_finite_name(v.0) {
+                Some(name) => serializer.serialize_str(name),
+                None => serializer.serialize_f64(v.0),
+            },
+            Inner::Bytes(v) => serializer.collect_str(&Base64Display::new(v, &STANDARD)),
+            Inner::Seq(v) => serializer.collect_seq(v.iter().map(JsonValue)),
+            Inner::Map(v) => serializer.collect_map(v.iter().map(|(k, v)| (k, JsonValue(v)))),
+            _ => self.0.serialize(serializer),
         }
     }
 }

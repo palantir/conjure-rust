@@ -204,16 +204,22 @@ fn serde_field_attr(ctx: &Context, def: &ObjectDefinition, field: &FieldDefiniti
     parts.push(quote!(rename = #name));
 
     // Add serialize_with for maps with UUID keys (for Java CBOR compatibility)
+    let mut uuid_keys = false;
     if let Type::Map(map_type) = field.type_() {
         let key_type = map_type.key_type();
         // Resolve aliases to check if the key is actually a UUID
         let dealiased_key = ctx.dealiased_type(key_type);
+        uuid_keys = matches!(dealiased_key, Type::Primitive(PrimitiveType::Uuid));
+    }
 
-        if matches!(dealiased_key, Type::Primitive(PrimitiveType::Uuid)) {
-            // Use the specialized function for direct UUID keys
-            let serialize_fn = "conjure_object::private::serialize_map_keys_as_strings";
-            parts.push(quote!(serialize_with = #serialize_fn));
-        }
+    let serialize_fn = match (uuid_keys, ctx.is_any(field.type_())) {
+        (true, true) => Some("conjure_object::private::serialize_any_map_keys_as_strings"),
+        (true, false) => Some("conjure_object::private::serialize_map_keys_as_strings"),
+        (false, true) => Some("conjure_object::private::serialize_any_as_json"),
+        (false, false) => None,
+    };
+    if let Some(serialize_fn) = serialize_fn {
+        parts.push(quote!(serialize_with = #serialize_fn));
     }
 
     if !ctx.serialize_empty_collections() {

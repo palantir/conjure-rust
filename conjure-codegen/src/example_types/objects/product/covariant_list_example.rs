@@ -27,7 +27,12 @@ pub struct CovariantListExample {
             )
         )
     )]
-    #[serde(rename = "items", skip_serializing_if = "Vec::is_empty", default)]
+    #[serde(
+        rename = "items",
+        serialize_with = "conjure_object::private::serialize_any_as_json",
+        skip_serializing_if = "Vec::is_empty",
+        default
+    )]
     items: Vec<conjure_object::Any>,
     #[builder(default, list(item(type = String, into)))]
     #[serde(rename = "externalItems", skip_serializing_if = "Vec::is_empty", default)]

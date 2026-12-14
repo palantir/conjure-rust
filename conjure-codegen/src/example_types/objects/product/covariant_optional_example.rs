@@ -14,7 +14,12 @@
 #[builder(crate = conjure_object::private::staged_builder, update, inline)]
 pub struct CovariantOptionalExample {
     #[builder(default, into)]
-    #[serde(rename = "item", skip_serializing_if = "Option::is_none", default)]
+    #[serde(
+        rename = "item",
+        serialize_with = "conjure_object::private::serialize_any_as_json",
+        skip_serializing_if = "Option::is_none",
+        default
+    )]
     item: Option<conjure_object::Any>,
 }
 impl CovariantOptionalExample {

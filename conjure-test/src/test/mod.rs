@@ -18,6 +18,7 @@ use std::mem;
 use std::pin::Pin;
 use std::task::{Context, Poll};
 
+mod any_tests;
 mod cbor_map_key_tests;
 mod clients;
 mod errors;

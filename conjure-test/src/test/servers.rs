@@ -29,7 +29,7 @@ use conjure_http::server::{
 };
 use conjure_http::{PathParams, SafeParams};
 use conjure_macros::{conjure_endpoints, endpoint};
-use conjure_object::{BearerToken, ResourceIdentifier};
+use conjure_object::{Any, BearerToken, ResourceIdentifier};
 use futures::executor;
 use http::{Extensions, HeaderMap, Request, Response, Uri};
 use mockall::mock;
@@ -192,6 +192,12 @@ test_service_handler! {
     fn small_request_body(&self, body: String) -> Result<(), Error>;
 
     fn external_header_and_query(&self, auth_: BearerToken, secret: String, rid: ResourceIdentifier) -> Result<(), Error>;
+
+    fn any_request(&self, body: Any) -> Result<(), Error>;
+
+    fn any_response(&self) -> Result<Any, Error>;
+
+    fn list_any_response(&self) -> Result<Vec<Any>, Error>;
 }
 
 impl TestServiceHandler {
@@ -338,8 +344,10 @@ where
         );
         match (response, &self.response) {
             (Ok(response), Ok(expected)) => {
+                let smile = is_smile(&response);
                 let body = match response.into_body() {
                     ResponseBody::Empty => TestBody::Empty,
+                    ResponseBody::Fixed(bytes) if smile => TestBody::Smile(bytes.to_vec()),
                     ResponseBody::Fixed(bytes) => {
                         TestBody::Json(String::from_utf8(bytes.to_vec()).unwrap())
                     }
@@ -384,8 +392,10 @@ where
         );
         match (response, &self.response) {
             (Ok(response), Ok(expected)) => {
+                let smile = is_smile(&response);
                 let body = match response.into_body() {
                     AsyncResponseBody::Empty => TestBody::Empty,
+                    AsyncResponseBody::Fixed(bytes) if smile => TestBody::Smile(bytes.to_vec()),
                     AsyncResponseBody::Fixed(bytes) => {
                         TestBody::Json(String::from_utf8(bytes.to_vec()).unwrap())
                     }
@@ -431,8 +441,12 @@ where
         );
         match (response, &self.response) {
             (Ok(response), Ok(expected)) => {
+                let smile = is_smile(&response);
                 let body = match response.into_body() {
                     LocalAsyncResponseBody::Empty => TestBody::Empty,
+                    LocalAsyncResponseBody::Fixed(bytes) if smile => {
+                        TestBody::Smile(bytes.to_vec())
+                    }
                     LocalAsyncResponseBody::Fixed(bytes) => {
                         TestBody::Json(String::from_utf8(bytes.to_vec()).unwrap())
                     }
@@ -492,7 +506,15 @@ impl LocalAsyncWriteBody<Vec<u8>> for StreamingBody {
 enum TestBody {
     Empty,
     Json(String),
+    Smile(Vec<u8>),
     Streaming(Vec<u8>),
+}
+
+fn is_smile<B>(response: &Response<B>) -> bool {
+    response
+        .headers()
+        .get(http::header::CONTENT_TYPE)
+        .is_some_and(|v| v == "application/x-jackson-smile")
 }
 
 #[test]
@@ -815,8 +837,61 @@ fn smile_response() {
         .json_response(|| Ok("hello world".to_string()))
         .call()
         .header("Accept", "application/x-jackson-smile")
-        .response(TestBody::Json(":)\n\u{5}Jhello world".to_string()))
+        .response(TestBody::Smile(b":)\n\x05Jhello world".to_vec()))
         .send("jsonResponse");
+}
+
+fn binary_any() -> Any {
+    conjure_serde::smile::client_from_slice(b":)\n\x05\xfd\x86foobar").unwrap()
+}
+
+#[test]
+fn any_request() {
+    TestServiceHandler::new()
+        .any_request(|body| {
+            assert_eq!(body, Any::new("hello world").unwrap());
+            Ok(())
+        })
+        .call()
+        .header("Content-Type", "application/json")
+        .body(br#""hello world""#)
+        .send("anyRequest");
+}
+
+#[test]
+fn any_response() {
+    TestServiceHandler::new()
+        .any_response(|| Ok(binary_any()))
+        .call()
+        .response(TestBody::Json(r#""Zm9vYmFy""#.to_string()))
+        .send("anyResponse");
+
+    TestServiceHandler::new()
+        .any_response(|| Ok(binary_any()))
+        .call()
+        .header("Accept", "application/x-jackson-smile")
+        .response(TestBody::Smile(
+            conjure_serde::smile::to_vec("Zm9vYmFy").unwrap(),
+        ))
+        .send("anyResponse");
+}
+
+#[test]
+fn list_any_response() {
+    TestServiceHandler::new()
+        .list_any_response(|| Ok(vec![binary_any(), Any::new(f64::NAN).unwrap()]))
+        .call()
+        .header("Accept", "application/x-jackson-smile")
+        .response(TestBody::Smile(
+            conjure_serde::smile::to_vec(&["Zm9vYmFy", "NaN"]).unwrap(),
+        ))
+        .send("listAnyResponse");
+
+    TestServiceHandler::new()
+        .list_any_response(|| Ok(vec![]))
+        .call()
+        .header("Accept", "application/x-jackson-smile")
+        .send("listAnyResponse");
 }
 
 #[test]

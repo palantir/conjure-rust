@@ -30,6 +30,7 @@ pub struct AnyMapExample {
     )]
     #[serde(
         rename = "items",
+        serialize_with = "conjure_object::private::serialize_any_as_json",
         skip_serializing_if = "std::collections::BTreeMap::is_empty",
         default
     )]

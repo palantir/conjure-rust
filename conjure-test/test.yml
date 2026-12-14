@@ -216,6 +216,27 @@ types:
           uuidKeyMap:
             type: map<uuid, string>
             docs: UUID keys get stringified for Java compatibility
+      AnyAlias:
+        alias: any
+      AnyFields:
+        docs: Values declared as any, next to typed values
+        fields:
+          any: any
+          optionalAny: optional<any>
+          listAny: list<any>
+          setAny: set<any>
+          mapAny: map<string, any>
+          uuidKeyMapAny: map<uuid, any>
+          aliasAny: AnyAlias
+          binary: binary
+          uuid: uuid
+          double: double
+      AnyUnion:
+        union:
+          any: any
+          uuid: uuid
+          binary: binary
+          double: double
     errors:
       SimpleError:
         namespace: Test
@@ -407,3 +428,13 @@ services:
           - "server-limit-request-size: 10b"
         args:
           body: string
+      anyRequest:
+        http: POST /anyRequest
+        args:
+          body: any
+      anyResponse:
+        http: GET /anyResponse
+        returns: any
+      listAnyResponse:
+        http: GET /listAnyResponse
+        returns: list<any>

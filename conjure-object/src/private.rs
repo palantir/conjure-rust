@@ -19,14 +19,16 @@ use serde::de::{self, IntoDeserializer};
 use serde::{Deserialize, Serialize};
 pub use staged_builder;
 use std::cmp::Ordering;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::hash::{Hash, Hasher};
 use std::marker::PhantomData;
 use std::ops::Deref;
 use std::str::FromStr;
 use std::{fmt, mem};
 
+use crate::any::JsonValue;
 use crate::plain::ParseEnumError;
+use crate::Any;
 
 pub struct DoubleWrapper<T>(pub T);
 
@@ -386,4 +388,143 @@ where
         ser_map.serialize_entry(&key.to_string(), value)?;
     }
     ser_map.end()
+}
+
+/// A value declared as a Conjure `any`, or a collection of them.
+pub trait AnyJsonValue {
+    /// Serializes the value as its JSON value, as the Conjure spec requires for `any` values in binary formats.
+    fn serialize_json<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
+    where
+        S: serde::Serializer;
+}
+
+impl AnyJsonValue for Any {
+    #[inline]
+    fn serialize_json<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
+    where
+        S: serde::Serializer,
+    {
+        JsonValue(self).serialize(serializer)
+    }
+}
+
+impl<T> AnyJsonValue for &T
+where
+    T: ?Sized + AnyJsonValue,
+{
+    #[inline]
+    fn serialize_json<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
+    where
+        S: serde::Serializer,
+    {
+        (**self).serialize_json(serializer)
+    }
+}
+
+impl<T> AnyJsonValue for [T]
+where
+    T: AnyJsonValue,
+{
+    fn serialize_json<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
+    where
+        S: serde::Serializer,
+    {
+        serializer.collect_seq(self.iter().map(AnyAsJson))
+    }
+}
+
+impl<T> AnyJsonValue for Option<T>
+where
+    T: AnyJsonValue,
+{
+    fn serialize_json<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
+    where
+        S: serde::Serializer,
+    {
+        match self {
+            Some(value) => serializer.serialize_some(&AnyAsJson(value)),
+            None => serializer.serialize_none(),
+        }
+    }
+}
+
+impl<T> AnyJsonValue for Vec<T>
+where
+    T: AnyJsonValue,
+{
+    #[inline]
+    fn serialize_json<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
+    where
+        S: serde::Serializer,
+    {
+        self.as_slice().serialize_json(serializer)
+    }
+}
+
+impl<T> AnyJsonValue for BTreeSet<T>
+where
+    T: AnyJsonValue,
+{
+    fn serialize_json<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
+    where
+        S: serde::Serializer,
+    {
+        serializer.collect_seq(self.iter().map(AnyAsJson))
+    }
+}
+
+impl<K, V> AnyJsonValue for BTreeMap<K, V>
+where
+    K: Serialize,
+    V: AnyJsonValue,
+{
+    fn serialize_json<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
+    where
+        S: serde::Serializer,
+    {
+        serializer.collect_map(self.iter().map(|(k, v)| (k, AnyAsJson(v))))
+    }
+}
+
+/// Serializes a value declared as a Conjure `any`, or a collection of them, as its JSON value.
+pub struct AnyAsJson<'a, T>(pub &'a T)
+where
+    T: ?Sized;
+
+impl<T> Serialize for AnyAsJson<'_, T>
+where
+    T: ?Sized + AnyJsonValue,
+{
+    #[inline]
+    fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
+    where
+        S: serde::Serializer,
+    {
+        self.0.serialize_json(serializer)
+    }
+}
+
+/// Serializes a value declared as a Conjure `any`, or a collection of them, as its JSON value.
+///
+/// Use this with `#[serde(serialize_with = "conjure_object::private::serialize_any_as_json")]`.
+#[inline]
+pub fn serialize_any_as_json<T, S>(value: &T, serializer: S) -> Result<S::Ok, S::Error>
+where
+    T: ?Sized + AnyJsonValue,
+    S: serde::Serializer,
+{
+    value.serialize_json(serializer)
+}
+
+/// Combines [`serialize_map_keys_as_strings`] and [`serialize_any_as_json`] for maps with UUID keys and `any` values.
+pub fn serialize_any_map_keys_as_strings<K, V, S>(
+    map: &BTreeMap<K, V>,
+    serializer: S,
+) -> Result<S::Ok, S::Error>
+where
+    K: std::fmt::Display,
+    V: AnyJsonValue,
+    S: serde::Serializer,
+{
+    serializer.collect_map(map.iter().map(|(k, v)| (k.to_string(), AnyAsJson(v))))
 }

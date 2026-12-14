@@ -175,6 +175,20 @@ impl Context {
         }
     }
 
+    /// Returns whether the type is `any`, or an optional or collection of it, which binary formats such as Smile must
+    /// serialize as its JSON value. Aliases of `any` serialize their own values, so references don't count.
+    pub fn is_any(&self, def: &Type) -> bool {
+        match def {
+            Type::Primitive(def) => matches!(*def, PrimitiveType::Any),
+            Type::Optional(def) => self.is_any(def.item_type()),
+            Type::List(def) => self.is_any(def.item_type()),
+            Type::Set(def) => self.is_any(def.item_type()),
+            Type::Map(def) => self.is_any(def.value_type()),
+            Type::Reference(_) => false,
+            Type::External(def) => self.is_any(def.fallback()),
+        }
+    }
+
     fn ref_has_double(&self, name: &TypeName) -> bool {
         let ctx = &self.types[name];
 

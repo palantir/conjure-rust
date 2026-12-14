@@ -11,7 +11,10 @@
     Default
 )]
 #[serde(crate = "conjure_object::serde", transparent)]
-pub struct MapAliasExample(pub std::collections::BTreeMap<String, conjure_object::Any>);
+pub struct MapAliasExample(
+    #[serde(serialize_with = "conjure_object::private::serialize_any_as_json")]
+    pub std::collections::BTreeMap<String, conjure_object::Any>,
+);
 impl std::iter::FromIterator<(String, conjure_object::Any)> for MapAliasExample {
     fn from_iter<T>(iter: T) -> Self
     where

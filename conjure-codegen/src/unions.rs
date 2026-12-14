@@ -163,6 +163,13 @@ fn generate_serialize(ctx: &Context, def: &UnionDefinition) -> TokenStream {
         .map(|f| &f.field_name().0)
         .collect::<Vec<_>>();
     let variant_strs2 = variant_strs;
+    let variant_values = def.union_().iter().map(|f| {
+        if ctx.is_any(f.type_()) {
+            quote!(&conjure_object::private::AnyAsJson(value))
+        } else {
+            quote!(value)
+        }
+    });
     let name_repeat = iter::repeat(&name);
 
     quote! {
@@ -178,7 +185,7 @@ fn generate_serialize(ctx: &Context, def: &UnionDefinition) -> TokenStream {
                         #allow_deprecated
                         #name_repeat::#variants(value) => {
                             map.serialize_entry(&"type", &#variant_strs)?;
-                            map.serialize_entry(&#variant_strs2, value)?;
+                            map.serialize_entry(&#variant_strs2, #variant_values)?;
                         }
                     )*
                     #serialize_unknown

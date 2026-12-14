@@ -12,7 +12,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-use conjure_object::{Any, DoubleKey, Uuid};
+use conjure_object::{DoubleKey, Uuid};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_bytes::ByteBuf;
@@ -191,88 +191,4 @@ fn uuid_field() {
 
     let actual = crate::smile::server_from_slice::<UuidField>(smile).unwrap();
     assert_eq!(actual, value);
-}
-
-#[derive(Serialize)]
-struct AnyContents {
-    binary: ByteBuf,
-    nan: f64,
-    infinity: f64,
-    negative_infinity: f64,
-    double: f64,
-    float: f32,
-    uuid: Uuid,
-    nested: Vec<BTreeMap<String, ByteBuf>>,
-}
-
-fn any_contents() -> Any {
-    Any::new(AnyContents {
-        binary: ByteBuf::from(b"foobar".to_vec()),
-        nan: f64::NAN,
-        infinity: f64::INFINITY,
-        negative_infinity: f64::NEG_INFINITY,
-        double: 1.5,
-        float: 0.1,
-        uuid: Uuid::nil(),
-        nested: vec![BTreeMap::from([(
-            "binary".to_string(),
-            ByteBuf::from(b"foobar".to_vec()),
-        )])],
-    })
-    .unwrap()
-}
-
-fn smile_value(smile: &[u8]) -> serde_smile::value::Value {
-    serde_smile::from_slice(smile).unwrap()
-}
-
-#[test]
-fn any_values_match_json() {
-    let any = any_contents();
-    let from_json =
-        crate::json::client_from_slice::<Any>(&crate::json::to_vec(&any).unwrap()).unwrap();
-
-    assert_eq!(
-        smile_value(&serialize(&any)),
-        smile_value(&serialize(&from_json)),
-    );
-}
-
-#[test]
-fn any_binary_and_non_finite_values_are_strings() {
-    test_ser(
-        &Any::new(ByteBuf::from(b"foobar".to_vec())).unwrap(),
-        b":)\n\x05\x47Zm9vYmFy",
-    );
-    test_ser(&Any::new(f64::NAN).unwrap(), b":)\n\x05\x42NaN");
-    test_ser(&Any::new(f32::INFINITY).unwrap(), b":)\n\x05\x47Infinity");
-}
-
-#[derive(Serialize)]
-struct TypedAndAny {
-    binary: ByteBuf,
-    nan: f64,
-    any: Any,
-}
-
-#[test]
-fn typed_values_are_unchanged() {
-    let value = TypedAndAny {
-        binary: ByteBuf::from(b"foobar".to_vec()),
-        nan: f64::NAN,
-        any: Any::new(ByteBuf::from(b"foobar".to_vec())).unwrap(),
-    };
-    let serde_smile::value::Value::Object(fields) = smile_value(&serialize(&value)) else {
-        panic!("expected an object");
-    };
-
-    assert!(matches!(
-        fields["binary"],
-        serde_smile::value::Value::Binary(_)
-    ));
-    assert!(matches!(fields["nan"], serde_smile::value::Value::Double(v) if v.is_nan()));
-    assert_eq!(
-        fields["any"],
-        serde_smile::value::Value::String("Zm9vYmFy".to_string()),
-    );
 }

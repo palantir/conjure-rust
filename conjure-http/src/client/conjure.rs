@@ -18,6 +18,7 @@ use std::convert::TryFrom;
 
 use bytes::Bytes;
 use conjure_error::Error;
+use conjure_object::private::{AnyAsJson, AnyJsonValue};
 use conjure_object::{Plain, ToPlain};
 use futures_core::Stream;
 use http::{header::CONTENT_TYPE, HeaderValue, Response, StatusCode};
@@ -27,7 +28,8 @@ use crate::client::{
     AsyncDeserializeResponse, AsyncRequestBody, AsyncSerializeRequest, AsyncWriteBody,
     BoxAsyncWriteBody, BoxLocalAsyncWriteBody, ConjureRuntime, DeserializeResponse, EncodeHeader,
     EncodeParam, LocalAsyncDeserializeResponse, LocalAsyncRequestBody, LocalAsyncSerializeRequest,
-    LocalAsyncWriteBody, RequestBody, SerializeRequest, StdResponseDeserializer, WriteBody,
+    LocalAsyncWriteBody, RequestBody, SerializeRequest, StdRequestSerializer,
+    StdResponseDeserializer, WriteBody,
 };
 use crate::private::APPLICATION_OCTET_STREAM;
 
@@ -72,6 +74,67 @@ where
         Ok(LocalAsyncRequestBody::Streaming(
             BoxLocalAsyncWriteBody::new(value),
         ))
+    }
+}
+
+/// A body serializer for `any` types, or optionals or collections of them, which binary formats such as Smile encode
+/// as their JSON value.
+pub enum AnyRequestSerializer {}
+
+impl<'a, T, R> SerializeRequest<'a, T, R> for AnyRequestSerializer
+where
+    T: AnyJsonValue,
+{
+    fn content_type(runtime: &ConjureRuntime, value: &T) -> HeaderValue {
+        <StdRequestSerializer as SerializeRequest<'a, _, R>>::content_type(
+            runtime,
+            &AnyAsJson(value),
+        )
+    }
+
+    fn serialize(runtime: &ConjureRuntime, value: T) -> Result<RequestBody<'a, R>, Error> {
+        <StdRequestSerializer as SerializeRequest<'a, _, R>>::serialize(runtime, AnyAsJson(&value))
+    }
+}
+
+impl<'a, T, R> AsyncSerializeRequest<'a, T, R> for AnyRequestSerializer
+where
+    T: AnyJsonValue,
+{
+    fn content_type(runtime: &ConjureRuntime, value: &T) -> HeaderValue {
+        <StdRequestSerializer as AsyncSerializeRequest<'a, _, R>>::content_type(
+            runtime,
+            &AnyAsJson(value),
+        )
+    }
+
+    fn serialize(runtime: &ConjureRuntime, value: T) -> Result<AsyncRequestBody<'a, R>, Error> {
+        <StdRequestSerializer as AsyncSerializeRequest<'a, _, R>>::serialize(
+            runtime,
+            AnyAsJson(&value),
+        )
+    }
+}
+
+impl<'a, T, R> LocalAsyncSerializeRequest<'a, T, R> for AnyRequestSerializer
+where
+    T: AnyJsonValue,
+{
+    fn content_type(runtime: &ConjureRuntime, value: &T) -> HeaderValue {
+        <StdRequestSerializer as LocalAsyncSerializeRequest<'a, _, R>>::content_type(
+            runtime,
+            &AnyAsJson(value),
+        )
+    }
+
+    fn serialize(
+        runtime: &ConjureRuntime,
+        value: T,
+    ) -> Result<LocalAsyncRequestBody<'a, R>, Error> {
+        <StdRequestSerializer as LocalAsyncSerializeRequest<'a, _, R>>::serialize(
+            runtime,
+            AnyAsJson(&value),
+        )
     }
 }
 

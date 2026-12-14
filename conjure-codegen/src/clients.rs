@@ -225,6 +225,8 @@ fn arg(
         ParameterType::Body(_) => {
             let serializer = if ctx.is_binary(arg.type_()) {
                 quote!(conjure_http::client::conjure::BinaryRequestSerializer)
+            } else if ctx.is_any(arg.type_()) {
+                quote!(conjure_http::client::conjure::AnyRequestSerializer)
             } else {
                 quote!(conjure_http::client::StdRequestSerializer)
             };
