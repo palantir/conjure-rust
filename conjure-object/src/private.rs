@@ -16,7 +16,7 @@ pub use conjure_macros::DeriveWith;
 pub use educe::Educe;
 use ordered_float::OrderedFloat;
 use serde::de::{self, IntoDeserializer};
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Serialize, Serializer};
 pub use staged_builder;
 use std::cmp::Ordering;
 use std::collections::{BTreeMap, BTreeSet};
@@ -26,9 +26,7 @@ use std::ops::Deref;
 use std::str::FromStr;
 use std::{fmt, mem};
 
-use crate::any::JsonValue;
 use crate::plain::ParseEnumError;
-use crate::Any;
 
 pub struct DoubleWrapper<T>(pub T);
 
@@ -395,17 +393,7 @@ pub trait AnyJsonValue {
     /// Serializes the value as its JSON value, as the Conjure spec requires for `any` values in binary formats.
     fn serialize_json<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
     where
-        S: serde::Serializer;
-}
-
-impl AnyJsonValue for Any {
-    #[inline]
-    fn serialize_json<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
-    where
-        S: serde::Serializer,
-    {
-        JsonValue(self).serialize(serializer)
-    }
+        S: Serializer;
 }
 
 impl<T> AnyJsonValue for &T
@@ -415,7 +403,7 @@ where
     #[inline]
     fn serialize_json<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
     where
-        S: serde::Serializer,
+        S: Serializer,
     {
         (**self).serialize_json(serializer)
     }
@@ -427,7 +415,7 @@ where
 {
     fn serialize_json<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
     where
-        S: serde::Serializer,
+        S: Serializer,
     {
         serializer.collect_seq(self.iter().map(AnyAsJson))
     }
@@ -439,12 +427,9 @@ where
 {
     fn serialize_json<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
     where
-        S: serde::Serializer,
+        S: Serializer,
     {
-        match self {
-            Some(value) => serializer.serialize_some(&AnyAsJson(value)),
-            None => serializer.serialize_none(),
-        }
+        self.as_ref().map(AnyAsJson).serialize(serializer)
     }
 }
 
@@ -455,7 +440,7 @@ where
     #[inline]
     fn serialize_json<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
     where
-        S: serde::Serializer,
+        S: Serializer,
     {
         self.as_slice().serialize_json(serializer)
     }
@@ -467,7 +452,7 @@ where
 {
     fn serialize_json<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
     where
-        S: serde::Serializer,
+        S: Serializer,
     {
         serializer.collect_seq(self.iter().map(AnyAsJson))
     }
@@ -480,25 +465,27 @@ where
 {
     fn serialize_json<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
     where
-        S: serde::Serializer,
+        S: Serializer,
     {
         serializer.collect_map(self.iter().map(|(k, v)| (k, AnyAsJson(v))))
     }
 }
 
 /// Serializes a value declared as a Conjure `any`, or a collection of them, as its JSON value.
-pub struct AnyAsJson<'a, T>(pub &'a T)
-where
-    T: ?Sized;
+///
+/// Generated code wraps `any` request and response bodies in this. `Default` and `PartialEq`
+/// let the collection response serializer recognize empty bodies.
+#[derive(Default, PartialEq)]
+pub struct AnyAsJson<T>(pub T);
 
-impl<T> Serialize for AnyAsJson<'_, T>
+impl<T> Serialize for AnyAsJson<T>
 where
-    T: ?Sized + AnyJsonValue,
+    T: AnyJsonValue,
 {
     #[inline]
     fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
     where
-        S: serde::Serializer,
+        S: Serializer,
     {
         self.0.serialize_json(serializer)
     }

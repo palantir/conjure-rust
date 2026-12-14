@@ -25,8 +25,6 @@ use std::fmt;
 mod de;
 mod ser;
 
-pub(crate) use ser::JsonValue;
-
 /// An error serializing to or from an `Any` value.
 #[derive(Debug)]
 pub struct Error(String);

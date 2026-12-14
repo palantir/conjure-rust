@@ -12,6 +12,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 use crate::any::{Any, Error, Inner};
+use crate::private::AnyJsonValue;
 use base64::display::Base64Display;
 use base64::engine::general_purpose::STANDARD;
 use ordered_float::OrderedFloat;
@@ -53,20 +54,18 @@ impl Serialize for Any {
     }
 }
 
-/// Serializes an `Any` as its JSON value, as the Conjure spec requires for `any` values in binary formats such as
-/// Smile. JSON writes binary data and non-finite numbers as strings, and its readers parse decimal numbers as doubles.
-pub(crate) struct JsonValue<'a>(pub(crate) &'a Any);
-
-impl Serialize for JsonValue<'_> {
-    fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
+// Only generated code knows when an Any is a declared `any`. Unknown union variants
+// also use Any and must keep their original binary representation.
+impl AnyJsonValue for Any {
+    fn serialize_json<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
     where
         S: Serializer,
     {
         if serializer.is_human_readable() {
-            return self.0.serialize(serializer);
+            return self.serialize(serializer);
         }
 
-        match &self.0 .0 {
+        match &self.0 {
             Inner::F32(v) => match non_finite_name(f64::from(v.0)) {
                 Some(name) => serializer.serialize_str(name),
                 // The same text Conjure JSON writes for the float, parsed as a double as JSON readers do.
@@ -82,9 +81,9 @@ impl Serialize for JsonValue<'_> {
                 None => serializer.serialize_f64(v.0),
             },
             Inner::Bytes(v) => serializer.collect_str(&Base64Display::new(v, &STANDARD)),
-            Inner::Seq(v) => serializer.collect_seq(v.iter().map(JsonValue)),
-            Inner::Map(v) => serializer.collect_map(v.iter().map(|(k, v)| (k, JsonValue(v)))),
-            _ => self.0.serialize(serializer),
+            Inner::Seq(v) => v.serialize_json(serializer),
+            Inner::Map(v) => v.serialize_json(serializer),
+            _ => self.serialize(serializer),
         }
     }
 }

@@ -15,9 +15,6 @@ use crate::types::errors::AnyError;
 use crate::types::objects::{
     AnyAlias, AnyAliasAlias, AnyFields, AnyListAlias, AnyUnion, NestedAnyFields,
 };
-use conjure_http::client::conjure::AnyRequestSerializer;
-use conjure_http::client::{ConjureRuntime, RequestBody, SerializeRequest, SmileEncoding};
-use conjure_object::private::AnyAsJson;
 use conjure_object::{Any, Bytes, Uuid};
 use serde::Serialize;
 use serde_bytes::ByteBuf;
@@ -180,20 +177,9 @@ fn unknown_union_variants_relay_unchanged() {
 }
 
 #[test]
-fn smile_any_request_body_is_json_value() {
-    let runtime = ConjureRuntime::builder()
-        .request_encoding(SmileEncoding)
-        .build();
-    let body =
-        <AnyRequestSerializer as SerializeRequest<'_, _, Vec<u8>>>::serialize(&runtime, binary())
-            .unwrap();
-    let RequestBody::Fixed(smile) = body else {
-        panic!("expected a fixed body");
-    };
-    assert_eq!(
-        serde_smile::from_slice::<Value>(&smile).unwrap(),
-        string("Zm9vYmFy")
-    );
+fn only_declared_any_values_change() {
+    assert_eq!(smile_value(&binary()), Value::Binary(b"foobar".to_vec()));
+    assert_eq!(smile_value(&AnyAlias(binary())), string("Zm9vYmFy"));
 }
 
 /// Values that JSON and binary formats write differently, alongside ones they write the same way.
@@ -457,7 +443,7 @@ fn smile_floats_match_conjure_json() {
         }
         let json = conjure_serde::json::to_string(&float).unwrap();
         let expected: f64 = json.parse().unwrap();
-        match smile_value(&AnyAsJson(&Any::new(float).unwrap())) {
+        match smile_value(&AnyAlias(Any::new(float).unwrap())) {
             Value::Double(actual) => assert_eq!(
                 actual.to_bits(),
                 expected.to_bits(),

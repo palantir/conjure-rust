@@ -180,7 +180,10 @@ fn generate_trait_endpoint(
     let produces = match endpoint.returns() {
         Some(ty) => {
             let produces = produces(ctx, ty);
-            quote!(, produces = #produces)
+            let wrap = ctx
+                .is_any(ty)
+                .then(|| quote!(, wrap_response = conjure_object::private::AnyAsJson));
+            quote!(, produces = #produces #wrap)
         }
         None => quote!(),
     };
@@ -208,10 +211,6 @@ fn produces(ctx: &Context, ty: &Type) -> TokenStream {
             quote!(conjure_http::server::conjure::OptionalBinaryResponseSerializer)
         }
         _ if ctx.is_binary(ty) => quote!(conjure_http::server::conjure::BinaryResponseSerializer),
-        _ if ctx.is_any(ty) && ctx.is_iterable(ty) => {
-            quote!(conjure_http::server::conjure::AnyCollectionResponseSerializer)
-        }
-        _ if ctx.is_any(ty) => quote!(conjure_http::server::conjure::AnyResponseSerializer),
         _ if ctx.is_iterable(ty) => {
             quote!(conjure_http::server::conjure::CollectionResponseSerializer)
         }
