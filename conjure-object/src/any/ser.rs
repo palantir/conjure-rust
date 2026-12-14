@@ -12,6 +12,8 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 use crate::any::{Any, Error, Inner};
+use base64::display::Base64Display;
+use base64::engine::general_purpose::STANDARD;
 use ordered_float::OrderedFloat;
 use serde::ser::{
     Error as _, SerializeMap, SerializeSeq, SerializeStruct, SerializeStructVariant,
@@ -27,6 +29,31 @@ impl Serialize for Any {
     where
         S: Serializer,
     {
+        // Binary formats such as Smile encode an any as their equivalent of its JSON value. JSON writes binary data and
+        // non-finite numbers as strings, and its readers parse decimal numbers as doubles.
+        if !serializer.is_human_readable() {
+            match &self.0 {
+                Inner::F32(v) => {
+                    return match non_finite_name(f64::from(v.0)) {
+                        Some(name) => serializer.serialize_str(name),
+                        // JSON writes the shortest text for the float, which readers parse as a double.
+                        None => serializer
+                            .serialize_f64(v.0.to_string().parse().unwrap_or(f64::from(v.0))),
+                    };
+                }
+                Inner::F64(v) => {
+                    return match non_finite_name(v.0) {
+                        Some(name) => serializer.serialize_str(name),
+                        None => serializer.serialize_f64(v.0),
+                    };
+                }
+                Inner::Bytes(v) => {
+                    return serializer.collect_str(&Base64Display::new(v, &STANDARD));
+                }
+                _ => {}
+            }
+        }
+
         match &self.0 {
             Inner::Null => serializer.serialize_unit(),
             Inner::Bool(v) => serializer.serialize_bool(*v),
@@ -48,6 +75,16 @@ impl Serialize for Any {
             Inner::Seq(v) => v.serialize(serializer),
             Inner::Map(v) => v.serialize(serializer),
         }
+    }
+}
+
+fn non_finite_name(v: f64) -> Option<&'static str> {
+    if v.is_nan() {
+        Some("NaN")
+    } else if v.is_infinite() {
+        Some(if v > 0.0 { "Infinity" } else { "-Infinity" })
+    } else {
+        None
     }
 }
 
