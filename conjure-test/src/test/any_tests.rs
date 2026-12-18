@@ -490,8 +490,9 @@ fn smile_error_parameters_are_json_values() {
         parameters(smile_value(&nan)),
         BTreeMap::from([("value".to_string(), string("NaN"))])
     );
-    assert_eq!(
-        conjure_serde::json::to_string(&encoded.parameters()).unwrap(),
-        r#"{"value":"Zm9vYmFy"}"#
+    let json = conjure_serde::json::to_string(&encoded).unwrap();
+    assert!(
+        json.contains(r#""parameters":{"value":"Zm9vYmFy"}"#),
+        "{json}"
     );
 }
