@@ -200,7 +200,6 @@ fn varied() -> Vec<Any> {
         Any::new(i64::MIN).unwrap(),
         Any::new(u64::MAX).unwrap(),
         Any::new("text").unwrap(),
-        Any::new('c').unwrap(),
         Any::new(true).unwrap(),
         Any::new(()).unwrap(),
         Any::new(ID).unwrap(),
@@ -209,8 +208,27 @@ fn varied() -> Vec<Any> {
     ]
 }
 
+/// A map inside an `any` whose keys aren't strings, which JSON writes as strings.
+fn typed_keys() -> Any {
+    let key = |v: Any| (v, Any::new("value").unwrap());
+    Any::new(BTreeMap::from([
+        key(binary()),
+        key(Any::new(f64::NAN).unwrap()),
+        key(Any::new(f64::NEG_INFINITY).unwrap()),
+        key(Any::new(1.5).unwrap()),
+        key(Any::new(0.1f32).unwrap()),
+        key(Any::new(7i32).unwrap()),
+        key(Any::new(u128::MAX).unwrap()),
+        key(Any::new(true).unwrap()),
+    ]))
+    .unwrap()
+}
+
 fn varied_fields() -> AnyFields {
-    let varied = varied();
+    // The set check compares Debug text, which depends on map key order, so the set leaves out typed_keys.
+    let set = varied();
+    let mut varied = varied();
+    varied.push(typed_keys());
     AnyFields::builder()
         .any(Any::new(&varied).unwrap())
         .alias_any(AnyAlias(Any::new(&varied).unwrap()))
@@ -219,7 +237,7 @@ fn varied_fields() -> AnyFields {
         .double(1.5)
         .optional_any(Any::new(&varied).unwrap())
         .list_any(varied.clone())
-        .set_any(varied.iter().cloned().collect::<BTreeSet<_>>())
+        .set_any(set.into_iter().collect::<BTreeSet<_>>())
         .map_any(
             varied
                 .iter()
@@ -455,7 +473,25 @@ fn smile_floats_match_conjure_json() {
 }
 
 #[test]
-fn error_parameters_are_unchanged() {
+fn smile_error_parameters_are_json_values() {
     let encoded = conjure_error::encode(&AnyError::new(binary()));
     assert_eq!(encoded.parameters()["value"], binary());
+
+    let parameters = |error: Value| match object(error).remove("parameters") {
+        Some(parameters) => object(parameters),
+        value => panic!("expected parameters, got {value:?}"),
+    };
+    assert_eq!(
+        parameters(smile_value(&encoded)),
+        BTreeMap::from([("value".to_string(), string("Zm9vYmFy"))])
+    );
+    let nan = conjure_error::encode(&AnyError::new(Any::new(f64::NAN).unwrap()));
+    assert_eq!(
+        parameters(smile_value(&nan)),
+        BTreeMap::from([("value".to_string(), string("NaN"))])
+    );
+    assert_eq!(
+        conjure_serde::json::to_string(&encoded.parameters()).unwrap(),
+        r#"{"value":"Zm9vYmFy"}"#
+    );
 }

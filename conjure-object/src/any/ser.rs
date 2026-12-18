@@ -12,7 +12,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 use crate::any::{Any, Error, Inner};
-use crate::private::AnyJsonValue;
+use crate::private::{AnyAsJson, AnyJsonValue};
 use base64::display::Base64Display;
 use base64::engine::general_purpose::STANDARD;
 use ordered_float::OrderedFloat;
@@ -82,8 +82,46 @@ impl AnyJsonValue for Any {
             },
             Inner::Bytes(v) => serializer.collect_str(&Base64Display::new(v, &STANDARD)),
             Inner::Seq(v) => v.serialize_json(serializer),
-            Inner::Map(v) => v.serialize_json(serializer),
+            Inner::Map(v) => {
+                serializer.collect_map(v.iter().map(|(k, v)| (JsonKey(k), AnyAsJson(v))))
+            }
             _ => self.serialize(serializer),
+        }
+    }
+}
+
+/// A key of a map inside an `any`, written as the string Conjure JSON writes for it.
+struct JsonKey<'a>(&'a Any);
+
+impl Serialize for JsonKey<'_> {
+    fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
+    where
+        S: Serializer,
+    {
+        match &self.0 .0 {
+            Inner::Bool(v) => serializer.collect_str(v),
+            Inner::I8(v) => serializer.collect_str(v),
+            Inner::I16(v) => serializer.collect_str(v),
+            Inner::I32(v) => serializer.collect_str(v),
+            Inner::I64(v) => serializer.collect_str(v),
+            Inner::I128(v) => serializer.collect_str(v),
+            Inner::U8(v) => serializer.collect_str(v),
+            Inner::U16(v) => serializer.collect_str(v),
+            Inner::U32(v) => serializer.collect_str(v),
+            Inner::U64(v) => serializer.collect_str(v),
+            Inner::U128(v) => serializer.collect_str(v),
+            Inner::F32(v) => match non_finite_name(f64::from(v.0)) {
+                Some(name) => serializer.serialize_str(name),
+                None => serializer.collect_str(&v.0),
+            },
+            Inner::F64(v) => match non_finite_name(v.0) {
+                Some(name) => serializer.serialize_str(name),
+                None => serializer.collect_str(&v.0),
+            },
+            Inner::Char(v) => serializer.collect_str(v),
+            Inner::Bytes(v) => serializer.collect_str(&Base64Display::new(v, &STANDARD)),
+            // Strings are already strings, and JSON can't write other values as keys.
+            _ => self.0.serialize_json(serializer),
         }
     }
 }

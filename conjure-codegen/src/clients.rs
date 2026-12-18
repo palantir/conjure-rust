@@ -222,16 +222,16 @@ fn arg(
     let name = ctx.field_name(arg.arg_name());
 
     let attr = match arg.param_type() {
-        ParameterType::Body(_) if ctx.is_any(arg.type_()) => {
-            quote!(#[body(wrap = conjure_object::private::AnyAsJson)])
-        }
         ParameterType::Body(_) => {
             let serializer = if ctx.is_binary(arg.type_()) {
                 quote!(conjure_http::client::conjure::BinaryRequestSerializer)
             } else {
                 quote!(conjure_http::client::StdRequestSerializer)
             };
-            quote!(#[body(serializer = #serializer)])
+            let wrap = ctx
+                .is_any(arg.type_())
+                .then(|| quote!(, wrap = conjure_object::private::AnyAsJson));
+            quote!(#[body(serializer = #serializer #wrap)])
         }
         ParameterType::Header(header) => {
             let name = &**header.param_id();
