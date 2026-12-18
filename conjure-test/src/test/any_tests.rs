@@ -224,6 +224,20 @@ fn typed_keys() -> Any {
     .unwrap()
 }
 
+#[test]
+fn non_string_keys_fail_in_every_format() {
+    for key in [
+        Any::new(()).unwrap(),
+        Any::new(vec![1]).unwrap(),
+        Any::new(BTreeMap::from([("a", 1)])).unwrap(),
+    ] {
+        let value = AnyAlias(Any::new(BTreeMap::from([(key.clone(), 1)])).unwrap());
+        assert!(conjure_serde::json::to_vec(&value).is_err(), "{key:?}");
+        assert!(conjure_serde::smile::to_vec(&value).is_err(), "{key:?}");
+        assert!(conjure_serde::cbor::to_vec(&value).is_err(), "{key:?}");
+    }
+}
+
 fn varied_fields() -> AnyFields {
     // The set check compares Debug text, which depends on map key order, so the set leaves out typed_keys.
     let set = varied();

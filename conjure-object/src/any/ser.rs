@@ -120,8 +120,10 @@ impl Serialize for JsonKey<'_> {
             },
             Inner::Char(v) => serializer.collect_str(v),
             Inner::Bytes(v) => serializer.collect_str(&Base64Display::new(v, &STANDARD)),
-            // Strings are already strings, and JSON can't write other values as keys.
-            _ => self.0.serialize_json(serializer),
+            Inner::String(v) => serializer.serialize_str(v),
+            Inner::Null | Inner::Seq(_) | Inner::Map(_) => {
+                Err(S::Error::custom("key must be a string"))
+            }
         }
     }
 }
