@@ -12,6 +12,9 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 use crate::any::{Any, Error, Inner};
+use crate::private::{AnyAsJson, AnyJsonValue};
+use base64::display::Base64Display;
+use base64::engine::general_purpose::STANDARD;
 use ordered_float::OrderedFloat;
 use serde::ser::{
     Error as _, SerializeMap, SerializeSeq, SerializeStruct, SerializeStructVariant,
@@ -48,6 +51,90 @@ impl Serialize for Any {
             Inner::Seq(v) => v.serialize(serializer),
             Inner::Map(v) => v.serialize(serializer),
         }
+    }
+}
+
+// Only generated code knows when an Any is a declared `any`. Unknown union variants
+// also use Any and must keep their original binary representation.
+impl AnyJsonValue for Any {
+    fn serialize_json<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
+    where
+        S: Serializer,
+    {
+        if serializer.is_human_readable() {
+            return self.serialize(serializer);
+        }
+
+        match &self.0 {
+            Inner::F32(v) => match non_finite_name(f64::from(v.0)) {
+                Some(name) => serializer.serialize_str(name),
+                // The same text Conjure JSON writes for the float, parsed as a double as JSON readers do.
+                None => serializer.serialize_f64(
+                    zmij::Buffer::new()
+                        .format_finite(v.0)
+                        .parse()
+                        .unwrap_or(f64::from(v.0)),
+                ),
+            },
+            Inner::F64(v) => match non_finite_name(v.0) {
+                Some(name) => serializer.serialize_str(name),
+                None => serializer.serialize_f64(v.0),
+            },
+            Inner::Bytes(v) => serializer.collect_str(&Base64Display::new(v, &STANDARD)),
+            Inner::Seq(v) => v.serialize_json(serializer),
+            Inner::Map(v) => {
+                serializer.collect_map(v.iter().map(|(k, v)| (JsonKey(k), AnyAsJson(v))))
+            }
+            _ => self.serialize(serializer),
+        }
+    }
+}
+
+/// A key of a map inside an `any`, written as the string Conjure JSON writes for it.
+struct JsonKey<'a>(&'a Any);
+
+impl Serialize for JsonKey<'_> {
+    fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
+    where
+        S: Serializer,
+    {
+        match &self.0 .0 {
+            Inner::Bool(v) => serializer.collect_str(v),
+            Inner::I8(v) => serializer.collect_str(v),
+            Inner::I16(v) => serializer.collect_str(v),
+            Inner::I32(v) => serializer.collect_str(v),
+            Inner::I64(v) => serializer.collect_str(v),
+            Inner::I128(v) => serializer.collect_str(v),
+            Inner::U8(v) => serializer.collect_str(v),
+            Inner::U16(v) => serializer.collect_str(v),
+            Inner::U32(v) => serializer.collect_str(v),
+            Inner::U64(v) => serializer.collect_str(v),
+            Inner::U128(v) => serializer.collect_str(v),
+            Inner::F32(v) => match non_finite_name(f64::from(v.0)) {
+                Some(name) => serializer.serialize_str(name),
+                None => serializer.collect_str(&v.0),
+            },
+            Inner::F64(v) => match non_finite_name(v.0) {
+                Some(name) => serializer.serialize_str(name),
+                None => serializer.collect_str(&v.0),
+            },
+            Inner::Char(v) => serializer.collect_str(v),
+            Inner::Bytes(v) => serializer.collect_str(&Base64Display::new(v, &STANDARD)),
+            Inner::String(v) => serializer.serialize_str(v),
+            Inner::Null | Inner::Seq(_) | Inner::Map(_) => {
+                Err(S::Error::custom("key must be a string"))
+            }
+        }
+    }
+}
+
+fn non_finite_name(v: f64) -> Option<&'static str> {
+    if v.is_nan() {
+        Some("NaN")
+    } else if v.is_infinite() {
+        Some(if v > 0.0 { "Infinity" } else { "-Infinity" })
+    } else {
+        None
     }
 }
 

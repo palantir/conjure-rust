@@ -180,7 +180,10 @@ fn generate_trait_endpoint(
     let produces = match endpoint.returns() {
         Some(ty) => {
             let produces = produces(ctx, ty);
-            quote!(, produces = #produces)
+            let wrap = ctx
+                .is_any(ty)
+                .then(|| quote!(, wrap_response = conjure_object::private::AnyAsJson));
+            quote!(, produces = #produces #wrap)
         }
         None => quote!(),
     };

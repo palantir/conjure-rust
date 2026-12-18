@@ -89,6 +89,7 @@ mod path;
 ///     Parameters:
 ///     * `serializer` - A type implementing `SerializeRequest` which will be used to serialize the
 ///       value into a body. Defaults to `StdRequestSerializer`.
+///     * `wrap` - A function or tuple struct constructor applied to the body before serialization.
 /// # Async
 ///
 /// Both blocking and async clients are supported. For technical reasons, async method definitions
@@ -252,6 +253,7 @@ pub fn conjure_client(attr: TokenStream, item: TokenStream) -> TokenStream {
 ///   name.
 /// * `produces` - A type implementing `SerializeResponse` which will be used to convert the value
 ///   returned by the method into a response. Defaults to `EmptyResponseSerializer`.
+/// * `wrap_response` - A function or tuple struct constructor applied to the return value before serialization.
 ///
 /// Each method argument must have an annotation describing the type of parameter. One of:
 ///

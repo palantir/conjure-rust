@@ -24,7 +24,10 @@ pub struct InvalidTypeDefinition {
             convert = |v|conjure_object::Any::new(v).expect("value failed to serialize")
         )
     )]
-    #[serde(rename = "typeDef")]
+    #[serde(
+        rename = "typeDef",
+        serialize_with = "conjure_object::private::serialize_any_as_json"
+    )]
     type_def: conjure_object::Any,
 }
 impl InvalidTypeDefinition {

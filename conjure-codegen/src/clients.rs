@@ -228,7 +228,10 @@ fn arg(
             } else {
                 quote!(conjure_http::client::StdRequestSerializer)
             };
-            quote!(#[body(serializer = #serializer)])
+            let wrap = ctx
+                .is_any(arg.type_())
+                .then(|| quote!(, wrap = conjure_object::private::AnyAsJson));
+            quote!(#[body(serializer = #serializer #wrap)])
         }
         ParameterType::Header(header) => {
             let name = &**header.param_id();

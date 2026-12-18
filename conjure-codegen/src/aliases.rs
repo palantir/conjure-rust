@@ -48,6 +48,12 @@ pub fn generate(ctx: &Context, def: &AliasDefinition) -> TokenStream {
         derives.push("Hash");
     }
 
+    if ctx.is_any(def.alias()) {
+        field_attrs.push(quote! {
+            #[serde(serialize_with = "conjure_object::private::serialize_any_as_json")]
+        });
+    }
+
     if ctx.is_default(def.alias()) {
         derives.push("Default");
     }

@@ -22,7 +22,7 @@ use conjure_http::client::{
     WriteBody,
 };
 use conjure_macros::{conjure_client, endpoint};
-use conjure_object::{BearerToken, ResourceIdentifier};
+use conjure_object::{Any, BearerToken, ResourceIdentifier};
 use futures::executor;
 use http::header::CONTENT_TYPE;
 use http::{HeaderMap, HeaderValue, Method, Request, Response, StatusCode};
@@ -122,8 +122,13 @@ impl Client for &TestClient {
             assert_eq!(endpoint, req.extensions().get::<Endpoint>().unwrap());
         }
 
+        let smile = req
+            .headers()
+            .get(CONTENT_TYPE)
+            .is_some_and(|v| v == "application/x-jackson-smile");
         let body = match req.into_body() {
             RequestBody::Empty => TestBody::Empty,
+            RequestBody::Fixed(body) if smile => TestBody::Smile(body.to_vec()),
             RequestBody::Fixed(body) => TestBody::Json(String::from_utf8(body.to_vec()).unwrap()),
             RequestBody::Streaming(mut body) => {
                 let mut buf = vec![];
@@ -173,8 +178,13 @@ impl AsyncClient for &'_ TestClient {
             assert_eq!(endpoint, req.extensions().get::<Endpoint>().unwrap());
         }
 
+        let smile = req
+            .headers()
+            .get(CONTENT_TYPE)
+            .is_some_and(|v| v == "application/x-jackson-smile");
         let body = match req.into_body() {
             AsyncRequestBody::Empty => TestBody::Empty,
+            AsyncRequestBody::Fixed(body) if smile => TestBody::Smile(body.to_vec()),
             AsyncRequestBody::Fixed(body) => {
                 TestBody::Json(String::from_utf8(body.to_vec()).unwrap())
             }
@@ -226,8 +236,13 @@ impl LocalAsyncClient for &'_ TestClient {
             assert_eq!(endpoint, req.extensions().get::<Endpoint>().unwrap());
         }
 
+        let smile = req
+            .headers()
+            .get(CONTENT_TYPE)
+            .is_some_and(|v| v == "application/x-jackson-smile");
         let body = match req.into_body() {
             LocalAsyncRequestBody::Empty => TestBody::Empty,
+            LocalAsyncRequestBody::Fixed(body) if smile => TestBody::Smile(body.to_vec()),
             LocalAsyncRequestBody::Fixed(body) => {
                 TestBody::Json(String::from_utf8(body.to_vec()).unwrap())
             }
@@ -276,6 +291,22 @@ macro_rules! check {
         let $client = AsyncTestServiceClient::new(&raw_client, &Arc::new(ConjureRuntime::new()));
         let response = executor::block_on($call).unwrap();
         assert_eq!(response, $expected_response);
+    }};
+}
+
+macro_rules! check_smile {
+    ($client:ident, $call:expr) => {{
+        let runtime = Arc::new(
+            ConjureRuntime::builder()
+                .request_encoding(conjure_http::client::SmileEncoding)
+                .build(),
+        );
+        let raw_client = $client;
+        let $client = TestServiceClient::new(&raw_client, &runtime);
+        $call.unwrap();
+
+        let $client = AsyncTestServiceClient::new(&raw_client, &runtime);
+        executor::block_on($call).unwrap();
     }};
 }
 
@@ -944,4 +975,80 @@ fn test_local() {
         TestLocalClient::new(NonSend::new(&client), &Arc::new(ConjureRuntime::new())).foo(),
     )
     .unwrap();
+}
+
+fn binary_any() -> Any {
+    conjure_serde::smile::client_from_slice(b":)\n\x05\xfd\x86foobar").unwrap()
+}
+
+fn smile<T>(value: &T) -> TestBody
+where
+    T: serde::Serialize + ?Sized,
+{
+    TestBody::Smile(conjure_serde::smile::to_vec(value).unwrap())
+}
+
+fn any_request_client(path: &'static str, content_type: &str, body: TestBody) -> TestClient {
+    TestClient::new(Method::POST, path)
+        .header("Content-Type", content_type)
+        .header(
+            "Accept",
+            "application/x-jackson-smile, application/json; q=0.9",
+        )
+        .body(body)
+}
+
+#[test]
+fn any_request() {
+    let client = any_request_client(
+        "/test/anyRequest",
+        "application/json",
+        TestBody::Json(r#""Zm9vYmFy""#.to_string()),
+    );
+    check!(client, client.any_request(&binary_any()));
+
+    let client = any_request_client(
+        "/test/anyRequest",
+        "application/x-jackson-smile",
+        smile("Zm9vYmFy"),
+    );
+    check_smile!(client, client.any_request(&binary_any()));
+}
+
+#[test]
+fn list_any_request() {
+    let values = [binary_any(), Any::new(f64::NAN).unwrap()];
+
+    let client = any_request_client(
+        "/test/listAnyRequest",
+        "application/json",
+        TestBody::Json(r#"["Zm9vYmFy","NaN"]"#.to_string()),
+    );
+    check!(client, client.list_any_request(&values));
+
+    let client = any_request_client(
+        "/test/listAnyRequest",
+        "application/x-jackson-smile",
+        smile(&["Zm9vYmFy", "NaN"]),
+    );
+    check_smile!(client, client.list_any_request(&values));
+}
+
+#[test]
+fn optional_any_request() {
+    let value = Any::new(f64::INFINITY).unwrap();
+
+    let client = any_request_client(
+        "/test/optionalAnyRequest",
+        "application/x-jackson-smile",
+        smile("Infinity"),
+    );
+    check_smile!(client, client.optional_any_request(Some(&value)));
+
+    let client = any_request_client(
+        "/test/optionalAnyRequest",
+        "application/x-jackson-smile",
+        smile(&None::<()>),
+    );
+    check_smile!(client, client.optional_any_request(None));
 }

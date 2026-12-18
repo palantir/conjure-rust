@@ -249,8 +249,14 @@ fn create_request(
         |t| quote!(#t),
     );
     let ident = &arg.ident;
+    let wrap = arg
+        .attr
+        .wrap
+        .as_ref()
+        .map(|wrap| quote!(let #ident = #wrap(#ident);));
 
     quote! {
+        #wrap
         let __content_type = <
             #serializer as conjure_http::client::#trait_<_, #client_param::BodyWriter>
         >::content_type(&self.runtime, &#ident);
@@ -899,6 +905,7 @@ struct AuthAttr {
 #[derive(StructMeta, Default)]
 struct BodyAttr {
     serializer: Option<Type>,
+    wrap: Option<syn::Path>,
 }
 
 impl ArgType {

@@ -16,10 +16,10 @@ pub use conjure_macros::DeriveWith;
 pub use educe::Educe;
 use ordered_float::OrderedFloat;
 use serde::de::{self, IntoDeserializer};
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Serialize, Serializer};
 pub use staged_builder;
 use std::cmp::Ordering;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::hash::{Hash, Hasher};
 use std::marker::PhantomData;
 use std::ops::Deref;
@@ -386,4 +386,132 @@ where
         ser_map.serialize_entry(&key.to_string(), value)?;
     }
     ser_map.end()
+}
+
+/// A value declared as a Conjure `any`, or a collection of them.
+pub trait AnyJsonValue {
+    /// Serializes the value as its JSON value, as the Conjure spec requires for `any` values in binary formats.
+    fn serialize_json<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
+    where
+        S: Serializer;
+}
+
+impl<T> AnyJsonValue for &T
+where
+    T: ?Sized + AnyJsonValue,
+{
+    #[inline]
+    fn serialize_json<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
+    where
+        S: Serializer,
+    {
+        (**self).serialize_json(serializer)
+    }
+}
+
+impl<T> AnyJsonValue for [T]
+where
+    T: AnyJsonValue,
+{
+    fn serialize_json<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
+    where
+        S: Serializer,
+    {
+        serializer.collect_seq(self.iter().map(AnyAsJson))
+    }
+}
+
+impl<T> AnyJsonValue for Option<T>
+where
+    T: AnyJsonValue,
+{
+    fn serialize_json<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
+    where
+        S: Serializer,
+    {
+        self.as_ref().map(AnyAsJson).serialize(serializer)
+    }
+}
+
+impl<T> AnyJsonValue for Vec<T>
+where
+    T: AnyJsonValue,
+{
+    #[inline]
+    fn serialize_json<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
+    where
+        S: Serializer,
+    {
+        self.as_slice().serialize_json(serializer)
+    }
+}
+
+impl<T> AnyJsonValue for BTreeSet<T>
+where
+    T: AnyJsonValue,
+{
+    fn serialize_json<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
+    where
+        S: Serializer,
+    {
+        serializer.collect_seq(self.iter().map(AnyAsJson))
+    }
+}
+
+impl<K, V> AnyJsonValue for BTreeMap<K, V>
+where
+    K: Serialize,
+    V: AnyJsonValue,
+{
+    fn serialize_json<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
+    where
+        S: Serializer,
+    {
+        serializer.collect_map(self.iter().map(|(k, v)| (k, AnyAsJson(v))))
+    }
+}
+
+/// Serializes a value declared as a Conjure `any`, or a collection of them, as its JSON value.
+///
+/// Generated code wraps `any` request and response bodies in this. `Default` and `PartialEq`
+/// let the collection response serializer recognize empty bodies.
+#[derive(Default, PartialEq)]
+pub struct AnyAsJson<T>(pub T);
+
+impl<T> Serialize for AnyAsJson<T>
+where
+    T: AnyJsonValue,
+{
+    #[inline]
+    fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
+    where
+        S: Serializer,
+    {
+        self.0.serialize_json(serializer)
+    }
+}
+
+/// Serializes a value declared as a Conjure `any`, or a collection of them, as its JSON value.
+///
+/// Use this with `#[serde(serialize_with = "conjure_object::private::serialize_any_as_json")]`.
+#[inline]
+pub fn serialize_any_as_json<T, S>(value: &T, serializer: S) -> Result<S::Ok, S::Error>
+where
+    T: ?Sized + AnyJsonValue,
+    S: serde::Serializer,
+{
+    value.serialize_json(serializer)
+}
+
+/// Combines [`serialize_map_keys_as_strings`] and [`serialize_any_as_json`] for maps with UUID keys and `any` values.
+pub fn serialize_any_map_keys_as_strings<K, V, S>(
+    map: &BTreeMap<K, V>,
+    serializer: S,
+) -> Result<S::Ok, S::Error>
+where
+    K: std::fmt::Display,
+    V: AnyJsonValue,
+    S: serde::Serializer,
+{
+    serializer.collect_map(map.iter().map(|(k, v)| (k.to_string(), AnyAsJson(v))))
 }

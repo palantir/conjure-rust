@@ -573,6 +573,10 @@ fn generate_response(
         || quote!(conjure_http::server::EmptyResponseSerializer),
         |s| quote!(#s),
     );
+    let response = match &endpoint.params.wrap_response {
+        Some(wrap) => quote!(#wrap(#response)),
+        None => quote!(#response),
+    };
 
     quote! {
         conjure_http::private::#function::<#serializer, _, _>(
@@ -811,6 +815,7 @@ struct EndpointParams {
     path: LitStr,
     name: Option<LitStr>,
     produces: Option<Type>,
+    wrap_response: Option<syn::Path>,
 }
 
 enum ArgType {

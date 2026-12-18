@@ -20,7 +20,10 @@ pub struct AnyExample {
             convert = |v|conjure_object::Any::new(v).expect("value failed to serialize")
         )
     )]
-    #[serde(rename = "any")]
+    #[serde(
+        rename = "any",
+        serialize_with = "conjure_object::private::serialize_any_as_json"
+    )]
     any: conjure_object::Any,
 }
 impl AnyExample {
